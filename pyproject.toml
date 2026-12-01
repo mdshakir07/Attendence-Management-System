@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+exclude = ["__pycache__", ".pytest_cache", "alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+check_untyped_defs = false
+exclude = "^alembic/versions/"
+
+[[tool.mypy.overrides]]
+module = "models"
+disable_error_code = ["name-defined"]

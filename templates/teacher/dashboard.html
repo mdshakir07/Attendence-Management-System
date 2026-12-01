@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Teacher Dashboard — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="dashboard-head">
+  <div>
+    <h1>Teacher Dashboard</h1>
+    <p class="subtitle">Welcome, {{ current_user.display_name }}. Manage classes, live QR sessions, and attendance.</p>
+  </div>
+  <div class="pill">TEACHER</div>
+</section>
+
+<div class="stat-grid">
+  <div class="stat"><strong>{{ classrooms|length }}</strong><span>Classes</span></div>
+  <div class="stat"><strong>{{ student_count }}</strong><span>Registered students</span></div>
+  <div class="stat"><strong>{{ logs|length }}</strong><span>Check-ins on {{ date_string }}</span></div>
+</div>
+
+<section class="card">
+  <h2>Classroom controls</h2>
+  {% if classrooms %}
+    <form class="filter-row" method="get" action="{{ url_for('dashboards.teacher_dashboard') }}">
+      <label>Class
+        <select name="class_id">
+          {% for classroom in classrooms %}
+            <option value="{{ classroom.code }}" {% if selected and classroom.id == selected.id %}selected{% endif %}>{{ classroom.code }} — {{ classroom.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Date
+        <input type="date" name="date" value="{{ date_string }}">
+      </label>
+      <button type="submit" class="secondary">Apply</button>
+    </form>
+
+    <div class="button-row left">
+      <a class="button-link primary" href="{{ url_for('api.instructor_qr_page', class_id=selected.code) }}">Open live QR</a>
+      <a class="button-link secondary" href="{{ url_for('api.export_excel', date=date_string, class_id=selected.code) }}">Export Excel</a>
+    </div>
+
+    <h3>Geofence settings — {{ selected.code }}</h3>
+    <form id="geofence-form" class="field-row">
+      <label>Display name
+        <input id="class-name" type="text" value="{{ selected.name }}" required>
+      </label>
+      <label>Radius (meters)
+        <input id="class-radius" type="number" step="0.1" min="1" value="{{ selected.radius_meters }}" required>
+      </label>
+      <label>Latitude
+        <input id="class-lat" type="number" step="0.000001" min="-90" max="90" value="{{ selected.latitude }}" required>
+      </label>
+      <label>Longitude
+        <input id="class-lon" type="number" step="0.000001" min="-180" max="180" value="{{ selected.longitude }}" required>
+      </label>
+      <label class="checkbox-row">
+        <input id="class-active" type="checkbox" {% if selected.is_active %}checked{% endif %}>
+        Active classroom
+      </label>
+      <button type="submit" class="secondary">Save geofence</button>
+    </form>
+    <div id="settings-banner" class="banner success" hidden></div>
+  {% else %}
+    <p class="hint">No classroom exists yet. Run <code>python seed_admin.py</code> or add one through the database.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Attendance — {{ date_string }}</h2>
+  {% if logs %}
+    <table class="data-table">
+      <thead><tr><th>Roll</th><th>Name</th><th>Class</th><th>Time</th><th>Face</th><th>Distance</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for log, student in logs %}
+          <tr>
+            <td>{{ log.roll_number }}</td><td>{{ student.full_name }}</td><td>{{ log.class_id }}</td>
+            <td>{{ log.attendance_time.strftime('%H:%M:%S') }}</td>
+            <td>{{ '%.0f%%'|format(log.face_confidence * 100) }}</td>
+            <td>{{ log.distance_meters }}m</td><td>{{ log.status }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="hint">No check-ins recorded for this class and date.</p>
+  {% endif %}
+</section>
+
+{% if selected %}
+<script>
+  document.getElementById('geofence-form').addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const banner = document.getElementById('settings-banner');
+    try {
+      const response = await fetch('/api/classrooms/{{ selected.id }}', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          name: document.getElementById('class-name').value,
+          radius_meters: Number(document.getElementById('class-radius').value),
+          latitude: Number(document.getElementById('class-lat').value),
+          longitude: Number(document.getElementById('class-lon').value),
+          is_active: document.getElementById('class-active').checked
+        })
+      });
+      const result = await response.json();
+      banner.hidden = false;
+      banner.className = 'banner ' + (response.ok ? 'success' : 'error');
+      banner.textContent = result.message || result.error_code;
+      if (response.ok) { setTimeout(() => location.reload(), 600); }
+    } catch (error) {
+      banner.hidden = false;
+      banner.className = 'banner error';
+      banner.textContent = 'Could not save classroom settings.';
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

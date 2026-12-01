@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Claim Student Account — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Claim your student account</h1>
+  <p class="subtitle">For students migrated from the demo database. Verify your face, then set an email and password.</p>
+  <div id="banner" class="banner" hidden></div>
+
+  <form id="claim-form">
+    <label>Roll number
+      <input id="roll-number" type="text" required placeholder="e.g. 2024CS001">
+    </label>
+    <label>Email
+      <input id="email" type="email" required autocomplete="username" placeholder="you@example.com">
+    </label>
+    <label>Password
+      <input id="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+    </label>
+
+    <div class="camera-area">
+      <div class="oval"><video id="camera" autoplay playsinline muted></video></div>
+      <p class="hint" id="camera-hint">Start your camera, then capture the blink burst.</p>
+      <div class="button-row">
+        <button type="button" class="secondary" id="start-camera">Start camera</button>
+        <button type="button" class="secondary" id="capture-burst" disabled>Capture blink burst</button>
+      </div>
+    </div>
+    <button type="submit" class="primary" id="submit-claim" disabled>Create account</button>
+  </form>
+</section>
+
+<script src="{{ url_for('static', filename='js/capture.js') }}"></script>
+<script>
+  const video = document.getElementById('camera');
+  const banner = document.getElementById('banner');
+  const burstButton = document.getElementById('capture-burst');
+  const submitButton = document.getElementById('submit-claim');
+  const hint = document.getElementById('camera-hint');
+  let stream = null;
+  let frames = [];
+
+  document.getElementById('start-camera').addEventListener('click', async () => {
+    try {
+      stream = await GeoFace.startCamera(video);
+      burstButton.disabled = false;
+      hint.textContent = 'Tap Capture blink burst and blink naturally.';
+      GeoFace.hideBanner(banner);
+    } catch (error) {
+      GeoFace.showBanner(banner, error.code || 'CAMERA_DENIED', error.message);
+    }
+  });
+
+  document.getElementById('capture-burst').addEventListener('click', async () => {
+    burstButton.disabled = true;
+    try {
+      frames = await GeoFace.captureBurst(video, 3, 400);
+      GeoFace.stopCamera(stream);
+      stream = null;
+      hint.textContent = 'Blink burst captured.';
+      submitButton.disabled = false;
+    } catch (error) {
+      GeoFace.showBanner(banner, error.code || 'CAMERA_DENIED', error.message);
+      burstButton.disabled = false;
+    }
+  });
+
+  document.getElementById('claim-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    submitButton.disabled = true;
+    try {
+      const response = await fetch('/api/student/claim', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          roll_number: document.getElementById('roll-number').value,
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+          frames: frames
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        GeoFace.showBanner(banner, result.error_code, result.message);
+        return;
+      }
+      GeoFace.showBanner(banner, 'SUCCESS', 'Account created. Redirecting to sign in...', 'success');
+      setTimeout(() => { window.location.href = '/login'; }, 800);
+    } catch (error) {
+      GeoFace.showBanner(banner, 'NETWORK_ERROR', 'Could not reach the server.');
+    } finally {
+      submitButton.disabled = frames.length < 2;
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GeoFace Attend{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><a href="{{ url_for('api.home') }}">GeoFace <span>Attend</span></a></div>
+    <nav>
+      {% if current_user.is_authenticated %}
+        {% if current_user.role == 'TEACHER' %}
+          <a href="{{ url_for('dashboards.teacher_dashboard') }}">Teacher Dashboard</a>
+          <a href="{{ url_for('api.instructor_qr_page') }}">Live QR</a>
+          <a href="{{ url_for('auth.logout') }}">Logout</a>
+        {% else %}
+          <a href="{{ url_for('dashboards.student_dashboard') }}">Student Dashboard</a>
+          <a href="{{ url_for('api.attend_page') }}">Check-in</a>
+          <a href="{{ url_for('auth.logout') }}">Logout</a>
+        {% endif %}
+      {% else %}
+        <a href="{{ url_for('api.register_page') }}">Register</a>
+        <a href="{{ url_for('auth.login') }}">Login</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="banner {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

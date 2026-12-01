@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Student Dashboard — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="dashboard-head">
+  <div>
+    <h1>Student Dashboard</h1>
+    <p class="subtitle">Welcome, {{ student.full_name }} ({{ student.roll_number }}).</p>
+  </div>
+  <div class="pill">STUDENT</div>
+</section>
+
+<section class="card">
+  <h2>Today's attendance</h2>
+  {% if today_log %}
+    <div class="banner success">
+      Marked {{ today_log.attendance_date }} at {{ today_log.attendance_time.strftime('%H:%M:%S') }}
+      for {{ today_log.class_id }} — {{ today_log.status }}.
+    </div>
+    <p class="hint">Face confidence: {{ '%.0f%%'|format(today_log.face_confidence * 100) }} · Distance: {{ today_log.distance_meters }}m.</p>
+  {% else %}
+    <div class="banner error">Not marked yet today. Scan the live QR code on the classroom screen to check in.</div>
+  {% endif %}
+  <p class="hint">Your attendance can only be marked while you are logged in and inside the classroom geofence.</p>
+</section>
+
+<section class="card">
+  <h2>My check-in history</h2>
+  {% if history %}
+    <table class="data-table">
+      <thead><tr><th>Date</th><th>Time</th><th>Class</th><th>Face</th><th>Distance</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for log in history %}
+          <tr>
+            <td>{{ log.attendance_date }}</td>
+            <td>{{ log.attendance_time.strftime('%H:%M:%S') }}</td>
+            <td>{{ log.class_id }}</td>
+            <td>{{ '%.0f%%'|format(log.face_confidence * 100) }}</td>
+            <td>{{ log.distance_meters }}m</td>
+            <td>{{ log.status }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="hint">No attendance records yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Student Enrollment — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Student Enrollment</h1>
+  <p class="subtitle">Register your face once, set a password, and use your account to check in. Your embedding is stored encrypted.</p>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <form id="register-form">
+    <div class="field-row">
+      <label>Full name
+        <input id="full-name" type="text" autocomplete="name" required placeholder="e.g. Aarav Sharma">
+      </label>
+      <label>Roll number
+        <input id="roll-number" type="text" autocomplete="off" required placeholder="e.g. 2024CS001">
+      </label>
+    </div>
+    <div class="field-row">
+      <label>Email
+        <input id="email" type="email" autocomplete="username" required placeholder="you@example.com">
+      </label>
+      <label>Password
+        <input id="password" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+      </label>
+    </div>
+
+    <div class="camera-area">
+      <div class="oval"><video id="camera" autoplay playsinline muted></video></div>
+      <p class="hint" id="camera-hint">Allow camera access, then capture a clear selfie.</p>
+      <div class="button-row">
+        <button type="button" class="secondary" id="start-camera">Start camera</button>
+        <button type="button" class="secondary" id="capture-selfie" disabled>Capture selfie</button>
+      </div>
+    </div>
+
+    <label class="consent">
+      <input id="consent" type="checkbox" required>
+      <span>I explicitly consent to storing my facial embedding for attendance verification.</span>
+    </label>
+
+    <button type="submit" class="primary" id="submit-registration" disabled>Register</button>
+  </form>
+  <p class="hint">Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a>.</p>
+</section>
+
+<script src="{{ url_for('static', filename='js/capture.js') }}"></script>
+<script>
+  const video = document.getElementById('camera');
+  const banner = document.getElementById('banner');
+  const captureButton = document.getElementById('capture-selfie');
+  const submitButton = document.getElementById('submit-registration');
+  const hint = document.getElementById('camera-hint');
+  let stream = null;
+  let selfie = null;
+
+  document.getElementById('start-camera').addEventListener('click', async () => {
+    try {
+      stream = await GeoFace.startCamera(video);
+      captureButton.disabled = false;
+      hint.textContent = 'Center your face inside the oval in good lighting.';
+      GeoFace.hideBanner(banner);
+    } catch (error) {
+      GeoFace.showBanner(banner, error.code || 'CAMERA_DENIED', error.message);
+    }
+  });
+
+  document.getElementById('capture-selfie').addEventListener('click', () => {
+    selfie = GeoFace.captureFrame(video);
+    GeoFace.stopCamera(stream);
+    stream = null;
+    submitButton.disabled = false;
+    hint.textContent = 'Selfie captured. Review the fields and register.';
+  });
+
+  document.getElementById('register-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!selfie) {
+      GeoFace.showBanner(banner, 'NO_FACE_DETECTED', 'Please capture a selfie first.');
+      return;
+    }
+    submitButton.disabled = true;
+    try {
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          full_name: document.getElementById('full-name').value,
+          roll_number: document.getElementById('roll-number').value,
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+          consent: document.getElementById('consent').checked,
+          image: selfie
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        GeoFace.showBanner(banner, result.error_code, result.message);
+        return;
+      }
+      GeoFace.showBanner(banner, 'SUCCESS', result.message, 'success');
+      setTimeout(() => { window.location.href = '/login'; }, 900);
+    } catch (error) {
+      GeoFace.showBanner(banner, 'NETWORK_ERROR', 'Could not reach the server. Check your connection.');
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

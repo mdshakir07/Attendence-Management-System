@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Live Attendance QR — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="card qr-card">
+  <h1>Live Classroom QR</h1>
+  <p class="subtitle">Project this teacher-only screen. The code refreshes automatically every {{ expires_in }} seconds.</p>
+
+  <div class="countdown"><span id="countdown">{{ expires_in }}</span>s remaining</div>
+  <img class="qr-image" src="{{ qr_data_uri }}" alt="Live attendance QR code">
+  <p class="hint">Class: <strong>{{ class_id }}</strong></p>
+  <div class="button-row">
+    <button type="button" class="primary" onclick="location.reload()">Refresh QR now</button>
+    <button type="button" class="secondary" id="copy-link">Copy link</button>
+  </div>
+  <p class="hint small">{{ url }}</p>
+</section>
+
+<script>
+  const remaining = document.getElementById('countdown');
+  let seconds = {{ expires_in }};
+  setInterval(() => {
+    seconds -= 1;
+    if (seconds <= 0) { location.reload(); return; }
+    remaining.textContent = seconds;
+  }, 1000);
+
+  document.getElementById('copy-link').addEventListener('click', async () => {
+    await navigator.clipboard.writeText({{ url|tojson }});
+    alert('Live check-in link copied.');
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Login — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Sign in</h1>
+  <p class="subtitle">Use your teacher or student account to open the matching dashboard.</p>
+
+  <div id="banner" class="banner error" {% if not error %}hidden{% endif %}>{{ error or '' }}</div>
+
+  <form method="post" action="{{ url_for('auth.login') }}">
+    <input type="hidden" name="next" value="{{ next_target }}">
+    <label>Email
+      <input type="email" name="email" value="{{ email or '' }}" required autocomplete="username" placeholder="you@example.com">
+    </label>
+    <label>Password
+      <input type="password" name="password" required autocomplete="current-password" placeholder="At least 8 characters">
+    </label>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
+
+  <p class="hint">New student? <a href="{{ url_for('api.register_page') }}">Register with a selfie</a>. Migrated student? <a href="{{ url_for('api.claim_page') }}">Claim your account</a>.</p>
+</section>
+{% endblock %}

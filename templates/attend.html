@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Mark Attendance — GeoFace Attend{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Mark Attendance</h1>
+  <p class="subtitle">Scan the live classroom QR, verify your identity with a blink, and share your location.</p>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <form id="attend-form">
+    <label>Roll number
+      <input id="roll-number" type="text" autocomplete="off" required placeholder="e.g. 2024CS001">
+    </label>
+
+    <div class="camera-area">
+      <div class="oval"><video id="camera" autoplay playsinline muted></video></div>
+      <p class="hint" id="camera-hint">Step 1 — start your camera.</p>
+      <div class="button-row">
+        <button type="button" class="secondary" id="start-camera">Start camera</button>
+        <button type="button" class="secondary" id="capture-burst" disabled>Capture blink burst</button>
+      </div>
+    </div>
+
+    <div class="location-box">
+      <div>
+        <strong>Step 2 — Location</strong>
+        <p class="hint" id="location-status">Not captured yet. Max radius: {{ allowed_radius|int }}m.</p>
+      </div>
+      <button type="button" class="secondary" id="refresh-location">Refresh location</button>
+    </div>
+
+    <button type="submit" class="primary" id="submit-attendance" disabled>Submit attendance</button>
+  </form>
+
+  <div id="success-details" class="success-details" hidden></div>
+</section>
+
+<script src="{{ url_for('static', filename='js/capture.js') }}"></script>
+<script>
+  const token = {{ token|tojson }};
+  const video = document.getElementById('camera');
+  const banner = document.getElementById('banner');
+  const burstButton = document.getElementById('capture-burst');
+  const submitButton = document.getElementById('submit-attendance');
+  const locationStatus = document.getElementById('location-status');
+  const cameraHint = document.getElementById('camera-hint');
+  let stream = null;
+  let frames = [];
+  let location = null;
+
+  document.getElementById('start-camera').addEventListener('click', async () => {
+    try {
+      stream = await GeoFace.startCamera(video);
+      burstButton.disabled = false;
+      cameraHint.textContent = 'Step 1 ready — tap Capture blink burst and blink naturally.';
+      GeoFace.hideBanner(banner);
+    } catch (error) {
+      GeoFace.showBanner(banner, error.code || 'CAMERA_DENIED', error.message);
+    }
+  });
+
+  document.getElementById('capture-burst').addEventListener('click', async () => {
+    burstButton.disabled = true;
+    cameraHint.textContent = 'Get ready... blink now!';
+    try {
+      frames = await GeoFace.captureBurst(video, 3, 400);
+      GeoFace.stopCamera(stream);
+      stream = null;
+      cameraHint.textContent = 'Blink burst captured (3 frames).';
+      updateSubmitState();
+    } catch (error) {
+      GeoFace.showBanner(banner, error.code || 'CAMERA_DENIED', error.message);
+      burstButton.disabled = false;
+    }
+  });
+
+  document.getElementById('refresh-location').addEventListener('click', async () => {
+    locationStatus.textContent = 'Requesting precise location...';
+    try {
+      location = await GeoFace.getLocation();
+      locationStatus.textContent = `Location captured — accuracy ±${Math.round(location.accuracy)}m.`;
+      GeoFace.hideBanner(banner);
+      updateSubmitState();
+    } catch (error) {
+      locationStatus.textContent = 'Location unavailable.';
+      GeoFace.showBanner(banner, error.code || 'LOCATION_DENIED', error.message);
+    }
+  });
+
+  function updateSubmitState() {
+    submitButton.disabled = !(frames.length >= 2 && location && token);
+  }
+
+  document.getElementById('attend-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    submitButton.disabled = true;
+    try {
+      const response = await fetch('/api/attend', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          token: token,
+          roll_number: document.getElementById('roll-number').value,
+          frames: frames,
+          lat: location.lat,
+          lon: location.lon,
+          accuracy: location.accuracy
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        GeoFace.showBanner(banner, result.error_code, result.message);
+        if (result.error_code === 'QR_EXPIRED') {
+          frames = [];
+          location = null;
+          locationStatus.textContent = 'Scan the live classroom QR again to continue.';
+          updateSubmitState();
+        }
+        return;
+      }
+      GeoFace.showBanner(banner, 'SUCCESS', result.message, 'success');
+      const details = document.getElementById('success-details');
+      details.innerHTML = `<strong>${result.attendance.roll_number}</strong> · ${result.attendance.class_id} · ${result.attendance.date} ${result.attendance.time}<br>Face confidence: ${(result.attendance.face_confidence * 100).toFixed(1)}% · Distance: ${result.attendance.distance_meters}m`;
+      details.hidden = false;
+    } catch (error) {
+      GeoFace.showBanner(banner, 'NETWORK_ERROR', 'Could not reach the server. Check your connection.');
+    } finally {
+      updateSubmitState();
+    }
+  });
+
+  if (!token) {
+    GeoFace.showBanner(banner, 'QR_EXPIRED', 'Open this page from the live QR code on the classroom screen.');
+  }
+</script>
+{% endblock %}
